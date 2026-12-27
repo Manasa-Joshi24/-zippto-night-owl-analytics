@@ -1,0 +1,2 @@
+metric,free_delivery,control,difference,lift_pct,ci_95_lower,ci_95_upper,p_value,significant
+Change in treatment effect: last vs first 2 weeks,-0.03654374822258034,0.007846139125442542,-0.04438988734802288,-565.7545276514477,-0.05578889174257281,-0.032990882953472946,2.347921843834108e-14,True

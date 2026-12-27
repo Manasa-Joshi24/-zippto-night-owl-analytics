@@ -1,0 +1,105 @@
+question,answer,query
+1," delivered_orders
+           316981","SELECT COUNT(*) AS delivered_orders
+FROM clean_orders;"
+2,"     city     net_gmv
+Bengaluru 32123771.74
+   Mumbai 29164027.49
+ Gurugram 17017372.66
+Hyderabad 16815852.52","SELECT city, ROUND(SUM(net_gmv), 2) AS net_gmv
+FROM post_launch
+GROUP BY city
+ORDER BY net_gmv DESC;"
+3," night_order_share_pct
+               16.8904","SELECT ROUND(
+    100.0 * COUNT(*) FILTER (WHERE is_night) / COUNT(*),
+    4
+) AS night_order_share_pct
+FROM post_launch;"
+4,"hour_band    aov
+    Night 475.08
+      Day 575.30","SELECT hour_band, ROUND(AVG(gmv), 2) AS aov
+FROM post_launch
+GROUP BY hour_band;"
+5,"hour_band  on_time_pct
+      Day        66.58
+    Night        80.31","SELECT hour_band,
+    ROUND(100.0 * AVG(CAST(on_time AS INTEGER)), 2)
+        AS on_time_pct
+FROM post_launch
+GROUP BY hour_band;"
+6,"hour_band  margin_per_order
+    Night            -21.52
+      Day             97.17","SELECT hour_band,
+    ROUND(
+        SUM(contribution_margin) / SUM(orders), 2
+    ) AS margin_per_order
+FROM city_band_economics
+GROUP BY hour_band;"
+7,"     city  margin_per_night_order
+Hyderabad                  -52.14","SELECT city,
+    ROUND(contribution_margin / orders, 2)
+        AS margin_per_night_order
+FROM city_band_economics
+WHERE hour_band = 'Night'
+ORDER BY margin_per_night_order
+LIMIT 1;"
+8," night_repeat_rate_pct
+                 85.72","WITH customer_orders AS (
+    SELECT customer_id, COUNT(*) AS night_orders
+    FROM post_launch
+    WHERE is_night
+    GROUP BY customer_id
+)
+SELECT ROUND(
+    100.0 * COUNT(*) FILTER (WHERE night_orders >= 2)
+    / COUNT(*), 2
+) AS night_repeat_rate_pct
+FROM customer_orders;"
+9,"hour_band  refund_rate_pct
+      Day           1.8104
+    Night           2.7188","SELECT hour_band,
+    ROUND(100.0 * SUM(refund_amount) / SUM(gmv), 4)
+        AS refund_rate_pct
+FROM post_launch
+GROUP BY hour_band;"
+10," duplicates_removed
+               3702","SELECT COUNT(*) - COUNT(DISTINCT order_id)
+    AS duplicates_removed
+FROM read_csv_auto('data/raw/orders.csv', all_varchar=true);"
+11," raw_utc_rows
+       102224","SELECT COUNT(*) AS raw_utc_rows
+FROM read_csv_auto('data/raw/orders.csv', all_varchar=true)
+WHERE created_at LIKE '%Z';"
+12,"experiment_group  assigned_users  total_night_orders  orders_per_user  lift_pct
+   free_delivery           21098             15754.0         0.746706    14.855
+         control           20902             13589.0         0.650129       NaN","WITH user_orders AS (
+    SELECT
+        a.customer_id,
+        a.experiment_group,
+        COUNT(o.order_id) AS night_orders
+    FROM assignments a
+    LEFT JOIN post_launch o
+        ON a.customer_id = o.customer_id
+        AND o.is_night
+    GROUP BY a.customer_id, a.experiment_group
+),
+group_results AS (
+    SELECT
+        experiment_group,
+        COUNT(*) AS assigned_users,
+        SUM(night_orders) AS total_night_orders,
+        AVG(night_orders) AS orders_per_user
+    FROM user_orders
+    GROUP BY experiment_group
+)
+SELECT *,
+    CASE WHEN experiment_group = 'free_delivery'
+        THEN ROUND(
+            100.0 * (orders_per_user /
+                (SELECT orders_per_user FROM group_results
+                 WHERE experiment_group = 'control') - 1),
+            4
+        )
+    END AS lift_pct
+FROM group_results;"
